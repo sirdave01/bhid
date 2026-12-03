@@ -424,7 +424,14 @@ export default async function OrganizationDashboard({
     [userId]
   );
   const memberships = membershipsResult.rows;
-  const organizationIds = memberships.map(
+  const memberOrganizationIds = memberships.map(
+    (membership) => membership.organization_id
+  );
+  const adminOrgs = memberships.filter(
+    (membership) =>
+      membership.role_key === "owner" || membership.role_key === "admin"
+  );
+  const organizationIds = adminOrgs.map(
     (membership) => membership.organization_id
   );
   const ownedApplicationsResult = organizationIds.length
@@ -464,7 +471,7 @@ export default async function OrganizationDashboard({
     invoicesResult,
     paymentsResult,
     plansResult,
-  ] = organizationIds.length
+  ] = memberships.length
     ? await Promise.all([
         pool.query<ApplicationRow>(
           `SELECT
@@ -550,7 +557,7 @@ export default async function OrganizationDashboard({
            ) AS ranked
            WHERE ranked.position <= 8
            ORDER BY ranked.organization_id, ranked.created_at DESC`,
-          [organizationIds]
+          [memberOrganizationIds]
         ),
         pool.query<PaymentRow>(
           `SELECT
