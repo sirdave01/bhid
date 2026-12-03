@@ -73,19 +73,30 @@ export default function OrganizationInvoicePayment({
   }
 
   return (
-    <div className="mt-2">
-      <label className="block text-xs text-zinc-400">
-        Finalized HBT transaction signature
+    <div className="mt-4 w-full space-y-3">
+      <label className="block text-sm text-zinc-300">
+        Solana transaction signature
         <input
           autoComplete="off"
-          className="mt-1 w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1.5 font-mono text-xs text-white"
+          className="mt-1 w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 font-mono text-xs text-white"
           maxLength={100}
           onChange={(event) => setSignature(event.target.value)}
+          required
           value={signature}
         />
       </label>
+      {signature ? (
+        <a
+          className="inline-block text-xs text-indigo-300 underline"
+          href={`https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=mainnet-beta`}
+          rel="noreferrer"
+          target="_blank"
+        >
+          View transaction on Solana Explorer
+        </a>
+      ) : null}
       <button
-        className="mt-2 rounded border border-indigo-700 px-2 py-1 text-xs text-indigo-200 hover:bg-indigo-950 disabled:opacity-50"
+        className="block rounded-md bg-white px-4 py-2 text-sm font-medium text-zinc-950 disabled:opacity-50"
         disabled={busy || !signature.trim()}
         onClick={() => void submitPayment()}
         type="button"

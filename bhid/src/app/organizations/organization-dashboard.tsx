@@ -960,7 +960,7 @@ export default async function OrganizationDashboard({
                             {(invoicesByOrg[organization.organization_id] ?? []).map(
                               (invoice) => (
                                 <li
-                                  className="flex flex-wrap justify-between gap-2 border-b border-zinc-800 pb-2"
+                                  className="flex flex-wrap justify-between gap-2 border-b border-zinc-800 pb-3"
                                   key={invoice.invoice_number}
                                 >
                                   <span>
@@ -988,6 +988,8 @@ export default async function OrganizationDashboard({
                                     Download
                                   </Link>
                                   {isAdmin &&
+                                    !invoice.has_verified_payment &&
+                                    organization.status === "ACTIVE" &&
                                     ["OPEN", "OVERDUE"].includes(invoice.status) && (
                                       <OrganizationInvoicePayment
                                         invoiceId={invoice.id}
