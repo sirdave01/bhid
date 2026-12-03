@@ -4,6 +4,7 @@ import type { PoolClient } from "pg";
 
 import pool from "@/lib/db";
 import { getAvatarPublicUrl } from "@/lib/s3";
+import { getEffectiveVerificationLevel } from "@/lib/membership";
 import { hashToken } from "@/lib/auth";
 import {
   findOAuthApplication,
@@ -377,7 +378,10 @@ export async function POST(request: NextRequest) {
           ? user.date_of_birth.toISOString().slice(0, 10)
           : user.date_of_birth,
       avatarUrl: getAvatarPublicUrl(user.avatar_key, user.avatar_url),
-      verificationLevel: user.verification_level,
+      verificationLevel: getEffectiveVerificationLevel(
+        user.verification_level,
+        user.membership_tier
+      ),
       walletAddress: user.wallet_address,
       walletVerifiedAt: user.wallet_verified_at,
       wallets: user.wallets,

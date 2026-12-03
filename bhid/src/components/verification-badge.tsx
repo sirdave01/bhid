@@ -14,12 +14,13 @@ const verificationStyles: Record<string, string> = {
 
 export default function VerificationBadge({ level }: Props) {
   const tier = getVerificationTier(level) ?? "Basic";
+  const label = `${tier} verification level`;
 
   return (
     <span
-      aria-label={`${tier} identity verification`}
+      aria-label={label}
       className={`inline-flex h-6 w-6 shrink-0 items-center justify-center ${verificationStyles[tier] ?? "text-sky-400"}`}
-      title={`${tier} identity verification`}
+      title={label}
     >
       <svg
         aria-hidden="true"

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getRequestSession } from "@/lib/account-session";
 import pool from "@/lib/db";
+import { getEffectiveVerificationLevel } from "@/lib/membership";
 import { getAvatarPublicUrl } from "@/lib/s3";
 
 type MemberSearchResult = {
@@ -106,7 +107,10 @@ export async function POST(request: NextRequest) {
           username: user.username,
           displayName: user.display_name,
           avatarUrl: getAvatarPublicUrl(user.avatar_key, user.avatar_url),
-          verificationLevel: user.verification_level,
+          verificationLevel: getEffectiveVerificationLevel(
+            user.verification_level,
+            user.membership_tier
+          ),
           membershipTier: user.membership_tier ?? "BASIC",
         })),
       },

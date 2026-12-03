@@ -85,10 +85,7 @@ export async function POST(
        LIMIT 1`,
       [organizationId, session.userId]
     );
-    if (
-      !founder &&
-      !["owner", "admin"].includes(membershipResult.rows[0]?.role_key ?? "")
-    ) {
+    if (!founder && !membershipResult.rows[0]) {
       return NextResponse.json({ error: "not_found" }, { status: 404 });
     }
 

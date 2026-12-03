@@ -1,10 +1,6 @@
 import "server-only";
 
 import { isSolanaAddress } from "@/lib/solana-wallet";
-import {
-  PAID_MEMBERSHIP_PRICES,
-  type MembershipTier,
-} from "@/lib/membership";
 
 const SPL_TOKEN_PROGRAMS = new Set([
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -375,12 +371,12 @@ export async function verifyHbtTransfer(
 export function verifyHbtPayment(
   config: HbtPaymentConfig,
   signature: string,
-  tier: Exclude<MembershipTier, "BASIC">
+  requestedAmount: bigint
 ) {
   return verifyHbtTransfer(
     config,
     signature,
     null,
-    PAID_MEMBERSHIP_PRICES[tier]
+    requestedAmount
   );
 }

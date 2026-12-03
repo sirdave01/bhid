@@ -202,7 +202,7 @@ async function main() {
 
   if (clientSecret) {
     console.log(`client_secret (shown once): ${clientSecret}`);
-    console.log("Store this secret in HavenSocial's server-side secret manager.");
+    console.log("Store this secret in your OAuth client's server-side secret manager.");
   } else {
     console.log("This public client has no client secret; use Authorization Code + PKCE.");
   }

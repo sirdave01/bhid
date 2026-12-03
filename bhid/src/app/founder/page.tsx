@@ -1,12 +1,15 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 
 import FounderUserActions from "@/components/founder-user-actions";
 import VerificationBadge from "@/components/verification-badge";
+import { isFounderAccount } from "@/lib/founder-access";
+import { getEffectiveVerificationLevel } from "@/lib/membership";
 import pool from "@/lib/db";
-import { getFounderSession } from "@/lib/founder-access";
+import { getAuthenticatedSession } from "@/lib/session";
 
 type RegisteredUser = {
   id: string;
@@ -16,6 +19,7 @@ type RegisteredUser = {
   display_name: string | null;
   status: string;
   verification_level: number;
+  membership_tier: string;
   email_verified_at: Date | null;
   created_at: Date;
 };
@@ -79,9 +83,14 @@ export default function FounderPage({ searchParams }: FounderPageProps) {
 async function FounderDashboard({ searchParams }: FounderPageProps) {
   await connection();
 
-  const founderSession = await getFounderSession();
+  const founderSession = await getAuthenticatedSession(
+    (await cookies()).get("bhid_access")?.value
+  );
 
   if (!founderSession) {
+    redirect("/login?continue=%2Ffounder");
+  }
+  if (!isFounderAccount(founderSession)) {
     notFound();
   }
 
@@ -139,11 +148,18 @@ async function FounderDashboard({ searchParams }: FounderPageProps) {
        p.display_name,
        u.status,
        u.verification_level,
+       CASE
+         WHEN m.expires_at IS NOT NULL AND m.expires_at <= NOW()
+           THEN 'BASIC'
+         ELSE COALESCE(m.tier::text, 'BASIC')
+       END AS membership_tier,
        u.email_verified_at,
        u.created_at
      FROM users AS u
      LEFT JOIN profiles AS p
        ON p.user_id = u.id
+     LEFT JOIN user_memberships AS m
+       ON m.user_id = u.id
      WHERE ${searchCondition}
      ORDER BY u.created_at DESC, u.id DESC
      LIMIT $2 OFFSET $3`,
@@ -249,7 +265,12 @@ async function FounderDashboard({ searchParams }: FounderPageProps) {
                       {user.email_verified_at ? "Yes" : "No"}
                     </td>
                     <td className="px-4 py-3">
-                      <VerificationBadge level={user.verification_level} />
+                      <VerificationBadge
+                        level={getEffectiveVerificationLevel(
+                          user.verification_level,
+                          user.membership_tier
+                        )}
+                      />
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-zinc-600">
                       {formatDate(user.created_at)}

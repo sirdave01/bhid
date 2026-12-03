@@ -3,7 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRequestSession } from "@/lib/account-session";
 import { getAppBaseUrl } from "@/lib/app-base-url";
 import {
-  PAID_MEMBERSHIP_PRICES,
+  PAID_MEMBERSHIP_TIERS,
+  type PaidMembershipTier,
   type MembershipTier,
 } from "@/lib/membership";
 import pool from "@/lib/db";
@@ -14,9 +15,6 @@ import {
   verifyHbtPayment,
 } from "@/lib/solana-payments";
 import { decodeBase58 } from "@/lib/solana-wallet";
-
-const PAID_TIERS = ["PREMIUM", "GOLD", "PLATINUM", "DIAMOND"] as const;
-type PaidTier = (typeof PAID_TIERS)[number];
 
 function isSameOrigin(request: NextRequest) {
   const origin = request.headers.get("origin");
@@ -43,7 +41,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const [membershipResult, walletResult] = await Promise.all([
+    const [membershipResult, walletResult, pricesResult] = await Promise.all([
       pool.query(
         `SELECT
            CASE
@@ -75,7 +73,19 @@ export async function GET(request: NextRequest) {
          LIMIT 1`,
         [session.userId]
       ),
+      pool.query<{ tier: PaidMembershipTier; amount_hbt: string }>(
+        `SELECT tier::text AS tier, amount_hbt::text AS amount_hbt
+         FROM public.membership_tier_prices
+         ORDER BY tier`
+      ),
     ]);
+
+    const prices = Object.fromEntries(
+      pricesResult.rows.map(({ tier, amount_hbt }) => [tier, amount_hbt])
+    ) as Record<PaidMembershipTier, string>;
+    if (PAID_MEMBERSHIP_TIERS.some((tier) => !prices[tier])) {
+      throw new Error("Membership price catalog is incomplete.");
+    }
 
     let paymentConfig: ReturnType<typeof getHbtPaymentConfig> | null = null;
     try {
@@ -101,12 +111,7 @@ export async function GET(request: NextRequest) {
           configured: paymentConfig !== null,
           mint: paymentConfig?.mint ?? null,
           treasury: paymentConfig?.treasury ?? null,
-          prices: Object.fromEntries(
-            Object.entries(PAID_MEMBERSHIP_PRICES).map(([tier, price]) => [
-              tier,
-              price.toString(),
-            ])
-          ),
+          prices,
           durationDays: 30,
         },
       },
@@ -150,7 +155,7 @@ export async function POST(request: NextRequest) {
     typeof body.signature !== "string" ||
     !("tier" in body) ||
     typeof body.tier !== "string" ||
-    !PAID_TIERS.includes(body.tier as PaidTier)
+    !PAID_MEMBERSHIP_TIERS.includes(body.tier as PaidMembershipTier)
   ) {
     return NextResponse.json({ error: "invalid_payment" }, { status: 400 });
   }
@@ -198,12 +203,27 @@ export async function POST(request: NextRequest) {
     }
 
     const paymentConfig = getHbtPaymentConfig();
+    const priceResult = await pool.query<{ amount_hbt: string }>(
+      `SELECT amount_hbt::text
+       FROM public.membership_tier_prices
+       WHERE tier = $1::public.membership_tier
+       LIMIT 1`,
+      [body.tier]
+    );
+    const requestedAmount = priceResult.rows[0]?.amount_hbt;
+    if (!requestedAmount) {
+      return NextResponse.json(
+        { error: "membership_price_unavailable" },
+        { status: 503 }
+      );
+    }
+
     let payment;
     try {
       payment = await verifyHbtPayment(
         paymentConfig,
         body.signature,
-        body.tier as PaidTier
+        BigInt(requestedAmount)
       );
     } catch (error) {
       if (error instanceof PaymentPendingError) {

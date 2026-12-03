@@ -6,6 +6,7 @@ import { Suspense } from "react";
 
 import AccountNavigation from "@/components/account-navigation";
 import MembershipSettings from "@/components/membership-settings";
+import { isFounderAccount } from "@/lib/founder-access";
 import { getAuthenticatedSession } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -52,7 +53,7 @@ async function MembershipContent() {
             you.
           </p>
         </header>
-        <MembershipSettings />
+        <MembershipSettings isFounder={isFounderAccount(session)} />
       </div>
     </main>
   );

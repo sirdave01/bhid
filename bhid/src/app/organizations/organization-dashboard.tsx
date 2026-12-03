@@ -15,6 +15,7 @@ import pool from "@/lib/db";
 import {
   PLAN_FEATURE_NAMES,
   PLAN_FEATURE_VALUES,
+  formatPlanLimit,
   type PlanFeatureMatrix,
 } from "@/lib/organization-plans";
 
@@ -423,11 +424,9 @@ export default async function OrganizationDashboard({
     [userId]
   );
   const memberships = membershipsResult.rows;
-  const adminOrgs = memberships.filter(
-    (membership) =>
-      membership.role_key === "owner" || membership.role_key === "admin"
+  const organizationIds = memberships.map(
+    (membership) => membership.organization_id
   );
-  const organizationIds = adminOrgs.map((membership) => membership.organization_id);
   const ownedApplicationsResult = organizationIds.length
     ? await pool.query<OwnedApplicationRow>(
         `SELECT id, name, slug
@@ -677,6 +676,8 @@ export default async function OrganizationDashboard({
                 organization.role_key === "owner" ||
                 organization.role_key === "admin";
               if (!isAdmin) {
+                const organizationInvoices =
+                  invoicesByOrg[organization.organization_id] ?? [];
                 return (
                   <article
                     className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5"
@@ -687,9 +688,48 @@ export default async function OrganizationDashboard({
                       {organization.role_name} · {readableStatus(organization.status)}
                     </p>
                     <p className="mt-3 text-sm text-zinc-400">
-                      Ask an organization owner or administrator for access to
-                      organization management and billing records.
+                      You can submit payment for an outstanding invoice using
+                      your verified linked Solana wallet.
                     </p>
+                    <section className="mt-5 border-t border-zinc-800 pt-4">
+                      <h4 className="text-sm font-medium text-zinc-300">
+                        Invoices and payments
+                      </h4>
+                      {organizationInvoices.length ? (
+                        <ul className="mt-3 space-y-4">
+                          {organizationInvoices.map((invoice) => (
+                            <li
+                              className="rounded-lg border border-zinc-800 p-3"
+                              key={invoice.invoice_number}
+                            >
+                              <div className="flex flex-wrap justify-between gap-2 text-sm">
+                                <span>
+                                  {invoice.invoice_number} ·{" "}
+                                  {invoice.has_verified_payment
+                                    ? "paid"
+                                    : readableStatus(invoice.status)}
+                                </span>
+                                <span className="text-zinc-400">
+                                  {formatHbt(invoice.amount_hbt)}
+                                </span>
+                              </div>
+                              {organization.status === "ACTIVE" &&
+                              !invoice.has_verified_payment &&
+                              ["OPEN", "OVERDUE"].includes(invoice.status) ? (
+                                <OrganizationInvoicePayment
+                                  invoiceId={invoice.id}
+                                  organizationId={organization.organization_id}
+                                />
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-2 text-sm text-zinc-500">
+                          No invoices are available for this organization.
+                        </p>
+                      )}
+                    </section>
                   </article>
                 );
               }
@@ -1230,6 +1270,53 @@ async function FounderDashboard() {
 
   return (
     <div>
+      <section className="mb-8 rounded-xl border border-indigo-800 bg-indigo-950/30 p-5">
+        <h2 className="text-xl font-semibold">Organization checkout preview</h2>
+        <p className="mt-2 text-sm text-zinc-300">
+          Founder-only preview of the live plan catalog shown to organization
+          owners. Prices and limits below come from the same catalog customers
+          use.
+        </p>
+        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {plansResult.rows
+            .filter((plan) => plan.is_active)
+            .map((plan) => (
+              <article
+                className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-4"
+                key={plan.id}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-medium">{plan.name}</h3>
+                  <span className="text-xs text-indigo-200">
+                    {plan.plan_category}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-zinc-400">
+                  {plan.description || "No description"}
+                </p>
+                <p className="mt-3 text-lg font-semibold text-zinc-100">
+                  {formatHbt(plan.monthly_price_hbt)} / month
+                </p>
+                <p className="mt-2 text-xs text-zinc-400">
+                  {formatHbt(plan.included_hbt_tokens)} included HBT ·{" "}
+                  {formatPlanLimit(plan.monthly_mau_limit)} MAU ·{" "}
+                  {formatPlanLimit(plan.monthly_api_limit)} API calls
+                </p>
+                <p className="mt-4 border-t border-zinc-800 pt-3 text-xs text-zinc-400">
+                  {plan.monthly_price_hbt === "0"
+                    ? "Selecting this plan activates it immediately without payment."
+                    : "Selecting this plan creates an invoice at the listed amount. The organization owner then submits a finalized Solana payment signature for verification."}
+                </p>
+              </article>
+            ))}
+          {plansResult.rows.every((plan) => !plan.is_active) ? (
+            <p className="text-sm text-zinc-400">
+              No active plans are available to organization owners.
+            </p>
+          ) : null}
+        </div>
+      </section>
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Card title="Organizations" value={formatCount(summary.organizations)} />
         <Card title="Linked applications" value={formatCount(summary.applications)} />

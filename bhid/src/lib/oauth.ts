@@ -7,6 +7,7 @@ import type { QueryResultRow } from "pg";
 import pool from "@/lib/db";
 import { hashToken, verifyAccessToken } from "@/lib/auth";
 import { getJwtConfig } from "@/lib/jwt-keys";
+import { getEffectiveVerificationLevel } from "@/lib/membership";
 import { getAvatarPublicUrl } from "@/lib/s3";
 import { getVerificationTier } from "@/lib/verification";
 
@@ -406,7 +407,10 @@ export async function findActiveBhidSession(
         ? user.date_of_birth.toISOString().slice(0, 10)
         : user.date_of_birth,
     avatarUrl: getAvatarPublicUrl(user.avatar_key, user.avatar_url),
-    verificationLevel: user.verification_level,
+    verificationLevel: getEffectiveVerificationLevel(
+      user.verification_level,
+      user.membership_tier
+    ),
     walletAddress: user.wallet_address,
     walletVerifiedAt: user.wallet_verified_at,
     wallets: user.wallets,

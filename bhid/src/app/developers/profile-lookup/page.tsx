@@ -115,17 +115,17 @@ export default async function ProfileLookupGuidePage() {
 
           <section className="rounded-xl border border-indigo-900 bg-indigo-950/30 p-6">
             <h2 className="text-lg font-semibold">
-              Recommended behavior for HavenSocial
+              Recommended behavior for your OAuth client
             </h2>
             <p className="mt-2 text-sm text-zinc-200">
-              For each profile belonging to another HavenSocial user, display
-              only the BHID <code>sub</code> as an opaque identifier unless
-              HavenSocial already has that person&apos;s profile data or BHID
-              later publishes a supported cross-user lookup API. Do not treat
-              <code> sub</code> as a username or call the BHID member-search
-              endpoint as a workaround. For the user currently signing in,
-              show only the profile claims returned by UserInfo and authorized
-              by that user.
+              For each profile belonging to another user of your application,
+              display only the BHID <code>sub</code> as an opaque identifier
+              unless your OAuth client already has that person&apos;s profile
+              data or BHID later publishes a supported cross-user lookup API.
+              Do not treat <code>sub</code> as a username or call the BHID
+              member-search endpoint as a workaround. For the user currently
+              signing in, show only the profile claims returned by UserInfo
+              and authorized by that user.
             </p>
             <p className="mt-3 text-xs text-zinc-400">
               When correlating accounts, use the pair <code>iss</code> and{" "}

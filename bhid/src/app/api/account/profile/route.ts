@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getRequestSession } from "@/lib/account-session";
 import pool from "@/lib/db";
+import { getEffectiveVerificationLevel } from "@/lib/membership";
 import { getAvatarPublicUrl } from "@/lib/s3";
 import { accountProfileSchema } from "@/lib/validations";
 
@@ -77,7 +78,10 @@ export async function GET(request: NextRequest) {
             : profile?.date_of_birth ?? "",
         walletAddress: profile?.wallet_address ?? null,
         walletVerifiedAt: profile?.wallet_verified_at?.toISOString() ?? null,
-        verificationLevel: profile?.verification_level ?? 0,
+        verificationLevel: getEffectiveVerificationLevel(
+          profile?.verification_level ?? 0,
+          profile?.membership_tier
+        ),
         membershipTier: profile?.membership_tier ?? "BASIC",
       },
     });

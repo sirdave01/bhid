@@ -4,9 +4,9 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import MembershipTierSeal from "@/components/membership-tier-seal";
 import ProfileVerificationBadges from "@/components/profile-verification-badges";
+import { PAID_MEMBERSHIP_TIERS, type PaidMembershipTier } from "@/lib/membership";
 
-const PAID_TIERS = ["PREMIUM", "GOLD", "PLATINUM", "DIAMOND"] as const;
-type PaidTier = (typeof PAID_TIERS)[number];
+type PaidTier = PaidMembershipTier;
 
 type MembershipResponse = {
   membership: {
@@ -47,6 +47,10 @@ function getErrorMessage(payload: unknown) {
         return "This transaction has already been used for a membership.";
       case "verified_payer_wallet_required":
         return "The wallet that sent HBT must be linked and verified on the BHID account that should receive membership.";
+      case "invalid_prices":
+        return "Enter a whole-number HBT amount greater than zero for every paid tier.";
+      case "membership_price_unavailable":
+        return "Membership pricing is not configured. Contact BHID support.";
       case "too_many_payment_checks":
         return "Too many payment checks. Wait 15 minutes before submitting another transaction.";
     }
@@ -54,14 +58,22 @@ function getErrorMessage(payload: unknown) {
   return "Unable to verify the payment. Please try again.";
 }
 
-export default function MembershipSettings() {
+export default function MembershipSettings({
+  isFounder,
+}: {
+  isFounder: boolean;
+}) {
   const [data, setData] = useState<MembershipResponse | null>(null);
   const [tier, setTier] = useState<PaidTier>("PREMIUM");
   const [signature, setSignature] = useState("");
+  const [priceDraft, setPriceDraft] = useState<Record<PaidTier, string> | null>(
+    null
+  );
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [savingPrices, setSavingPrices] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,7 +87,10 @@ export default function MembershipSettings() {
         return payload as MembershipResponse;
       })
       .then((membershipData) => {
-        if (!controller.signal.aborted) setData(membershipData);
+        if (!controller.signal.aborted) {
+          setData(membershipData);
+          setPriceDraft(membershipData.payment.prices);
+        }
       })
       .catch((loadError: unknown) => {
         if (!controller.signal.aborted) {
@@ -92,6 +107,46 @@ export default function MembershipSettings() {
 
     return () => controller.abort();
   }, []);
+
+  async function saveMembershipPrices(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!priceDraft || savingPrices) return;
+
+    setError("");
+    setMessage("");
+    setSavingPrices(true);
+
+    try {
+      const response = await fetch("/api/founder/membership-prices", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prices: priceDraft }),
+      });
+      const payload: unknown = await response.json();
+
+      if (!response.ok) {
+        throw new Error(getErrorMessage(payload));
+      }
+
+      setMessage("Membership prices saved and now apply to payment verification.");
+      setData((current) =>
+        current
+          ? {
+              ...current,
+              payment: { ...current.payment, prices: priceDraft },
+            }
+          : current
+      );
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "Unable to update membership prices."
+      );
+    } finally {
+      setSavingPrices(false);
+    }
+  }
 
   async function submitPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,6 +203,63 @@ export default function MembershipSettings() {
 
   return (
     <div className="space-y-6">
+      {isFounder && data && priceDraft ? (
+        <section className="rounded-xl border border-indigo-800 bg-indigo-950/30 p-6">
+          <h2 className="text-lg font-semibold">Membership price catalog</h2>
+          <p className="mt-2 text-sm text-zinc-300">
+            These live HBT amounts appear to members and are used by payment
+            verification.
+          </p>
+          <form className="mt-4" onSubmit={(event) => void saveMembershipPrices(event)}>
+            <div className="overflow-x-auto rounded-lg border border-zinc-800">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-zinc-950 text-xs uppercase text-zinc-500">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">Verification tier</th>
+                    <th className="px-3 py-2 font-medium">Price (HBT / 30 days)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800">
+                  {PAID_MEMBERSHIP_TIERS.map((paidTier) => (
+                    <tr key={paidTier}>
+                      <td className="px-3 py-2">{tierNames[paidTier]}</td>
+                      <td className="px-3 py-2">
+                        <input
+                          aria-label={`${tierNames[paidTier]} price in HBT`}
+                          className="w-full max-w-56 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2"
+                          min={1}
+                          onChange={(event) =>
+                            setPriceDraft((current) =>
+                              current
+                                ? {
+                                    ...current,
+                                    [paidTier]: event.target.value,
+                                  }
+                                : current
+                            )
+                          }
+                          required
+                          step={1}
+                          type="number"
+                          value={priceDraft[paidTier]}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <button
+              className="mt-4 rounded-md bg-indigo-500 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-400 disabled:opacity-50"
+              disabled={savingPrices}
+              type="submit"
+            >
+              {savingPrices ? "Saving prices…" : "Save membership prices"}
+            </button>
+          </form>
+        </section>
+      ) : null}
+
       {data ? (
         <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-6">
           <h2 className="text-lg font-semibold">Current membership</h2>
@@ -160,6 +272,7 @@ export default function MembershipSettings() {
             </span>
             <ProfileVerificationBadges
               verificationLevel={data.membership.verification_level}
+              membershipTier={data.membership.tier}
             />
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -172,8 +285,9 @@ export default function MembershipSettings() {
             )}
           </div>
           <p className="mt-4 text-sm text-zinc-400">
-            Paid membership is separate from identity verification. It does
-            not change your OIDC <code>verification_level</code>.
+            Your active paid tier sets your membership verification level and
+            OIDC <code>verification_level</code>. If membership expires, your
+            underlying identity verification level remains.
           </p>
         </section>
       ) : null}
@@ -223,7 +337,7 @@ export default function MembershipSettings() {
               </p>
             ) : null}
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              {PAID_TIERS.map((paidTier) => (
+              {PAID_MEMBERSHIP_TIERS.map((paidTier) => (
                 <button
                   aria-pressed={tier === paidTier}
                   className={`rounded-lg border p-4 text-left ${

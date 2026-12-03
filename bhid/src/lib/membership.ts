@@ -8,15 +8,36 @@ export const MEMBERSHIP_TIERS = [
 
 export type MembershipTier = (typeof MEMBERSHIP_TIERS)[number];
 
-export const PAID_MEMBERSHIP_PRICES: Record<
-  Exclude<MembershipTier, "BASIC">,
-  bigint
-> = {
-  PREMIUM: BigInt(5000),
-  GOLD: BigInt(10000),
-  PLATINUM: BigInt(15000),
-  DIAMOND: BigInt(20000),
+export const PAID_MEMBERSHIP_TIERS = [
+  "PREMIUM",
+  "GOLD",
+  "PLATINUM",
+  "DIAMOND",
+] as const;
+
+export type PaidMembershipTier = (typeof PAID_MEMBERSHIP_TIERS)[number];
+
+const verificationLevelByTier: Record<MembershipTier, number> = {
+  BASIC: 0,
+  PREMIUM: 1,
+  GOLD: 2,
+  PLATINUM: 3,
+  DIAMOND: 4,
 };
+
+export function getEffectiveVerificationLevel(
+  identityVerificationLevel: number,
+  membershipTier: string | null | undefined
+) {
+  if (!membershipTier || !isMembershipTier(membershipTier)) {
+    return identityVerificationLevel;
+  }
+
+  const membershipVerificationLevel = verificationLevelByTier[membershipTier];
+  return membershipVerificationLevel > 0
+    ? membershipVerificationLevel
+    : identityVerificationLevel;
+}
 
 export const MEMBERSHIP_PRESENTATION: Record<
   MembershipTier,
