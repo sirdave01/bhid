@@ -167,25 +167,6 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const walletResult = await pool.query<{
-      wallet_address: string | null;
-      wallet_verified_at: Date | null;
-    }>(
-      `SELECT wallet_address, wallet_verified_at
-       FROM profiles
-       WHERE user_id = $1
-       LIMIT 1`,
-      [session.userId]
-    );
-    const wallet = walletResult.rows[0];
-
-    if (!wallet?.wallet_address || !wallet.wallet_verified_at) {
-      return NextResponse.json(
-        { error: "verified_wallet_required" },
-        { status: 409 }
-      );
-    }
-
     const attemptResult = await pool.query<{ attempts: number }>(
       `INSERT INTO membership_payment_attempt_limits AS limits (
          user_id,
@@ -216,12 +197,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const paymentConfig = getHbtPaymentConfig();
     let payment;
     try {
       payment = await verifyHbtPayment(
-        getHbtPaymentConfig(),
+        paymentConfig,
         body.signature,
-        wallet.wallet_address,
         body.tier as PaidTier
       );
     } catch (error) {
@@ -243,6 +224,23 @@ export async function POST(request: NextRequest) {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
+      const payerResult = await client.query<{ user_id: string }>(
+        `SELECT user_id
+         FROM profiles
+         WHERE wallet_address = $1
+           AND wallet_verified_at IS NOT NULL
+         FOR SHARE`,
+        [payment.sourceWallet]
+      );
+      const payerUserId = payerResult.rows[0]?.user_id;
+      if (!payerUserId) {
+        await client.query("ROLLBACK");
+        return NextResponse.json(
+          { error: "verified_payer_wallet_required" },
+          { status: 409 }
+        );
+      }
+
       const membershipResult = await client.query<{
         tier: MembershipTier;
         expires_at: Date | null;
@@ -252,7 +250,7 @@ export async function POST(request: NextRequest) {
          FROM user_memberships
          WHERE user_id = $1
          FOR UPDATE`,
-        [session.userId]
+        [payerUserId]
       );
 
       if (!membershipResult.rows[0]) {
@@ -282,11 +280,11 @@ export async function POST(request: NextRequest) {
          VALUES ($1, $2, $3::public.membership_tier, $4, $5, $6, $7, $8)`,
         [
           body.signature,
-          session.userId,
+          payerUserId,
           body.tier,
           payment.amountBaseUnits,
-          getHbtPaymentConfig().mint,
-          wallet.wallet_address,
+          paymentConfig.mint,
+          payment.sourceWallet,
           payment.paidAt,
           expiresAt,
         ]
@@ -303,13 +301,14 @@ export async function POST(request: NextRequest) {
              expires_at = $4,
              updated_at = NOW()
          WHERE user_id = $1`,
-        [session.userId, body.tier, now, expiresAt]
+        [payerUserId, body.tier, now, expiresAt]
       );
       await client.query("COMMIT");
 
       return NextResponse.json(
         {
           success: true,
+          creditedToCurrentUser: payerUserId === session.userId,
           membership: { tier: body.tier, expiresAt: expiresAt.toISOString() },
         },
         { headers: { "Cache-Control": "no-store" } }

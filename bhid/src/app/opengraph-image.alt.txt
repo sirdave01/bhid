@@ -1,1 +1,4 @@
 BHID — ByteHaven Identity
+
+code for generating secret-keys
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"

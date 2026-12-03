@@ -45,8 +45,8 @@ function getErrorMessage(payload: unknown) {
             : "the transaction does not match the selected tier.");
       case "payment_already_used":
         return "This transaction has already been used for a membership.";
-      case "verified_wallet_required":
-        return "Link and verify your Solana wallet in BHID Wallet Settings before paying.";
+      case "verified_payer_wallet_required":
+        return "The wallet that sent HBT must be linked and verified on the BHID account that should receive membership.";
       case "too_many_payment_checks":
         return "Too many payment checks. Wait 15 minutes before submitting another transaction.";
     }
@@ -114,12 +114,23 @@ export default function MembershipSettings() {
         throw new Error(getErrorMessage(payload));
       }
 
-      setMessage("Payment verified. Your membership has been updated.");
+      const creditedToCurrentUser =
+        typeof payload === "object" &&
+        payload !== null &&
+        "creditedToCurrentUser" in payload &&
+        payload.creditedToCurrentUser === true;
+      setMessage(
+        creditedToCurrentUser
+          ? "Payment verified. Your membership has been updated."
+          : "Payment verified. Membership was updated for the BHID account linked to the sending wallet."
+      );
       setSignature("");
-      const refreshed = await fetch("/api/membership", { cache: "no-store" });
-      const refreshedData: unknown = await refreshed.json();
-      if (!refreshed.ok) throw new Error(getErrorMessage(refreshedData));
-      setData(refreshedData as MembershipResponse);
+      if (creditedToCurrentUser) {
+        const refreshed = await fetch("/api/membership", { cache: "no-store" });
+        const refreshedData: unknown = await refreshed.json();
+        if (!refreshed.ok) throw new Error(getErrorMessage(refreshedData));
+        setData(refreshedData as MembershipResponse);
+      }
     } catch (paymentError) {
       setError(
         paymentError instanceof Error
@@ -192,11 +203,12 @@ export default function MembershipSettings() {
         ) : (
           <>
             <p className="mt-2 text-sm text-zinc-400">
-              Payment is accepted only from your verified linked wallet to the
-              BHID treasury. Send exactly the displayed amount using a
-              checked HBT token transfer, then submit that transaction
-              signature. Membership renews for 30 days from the current expiry
-              or payment time, whichever is later.
+              Send exactly the displayed amount using an HBT token transfer to
+              the BHID treasury, then submit its transaction signature. BHID
+              credits membership to the account with a verified linked wallet
+              that owns the sending token account. That can differ from the
+              account submitting the signature. Membership renews for 30 days
+              from the current expiry or payment time, whichever is later.
             </p>
             <dl className="mt-4 space-y-2 break-all text-xs">
               <div><dt className="text-zinc-500">HBT mint</dt><dd className="font-mono">{data.payment.mint}</dd></div>
@@ -205,7 +217,9 @@ export default function MembershipSettings() {
             </dl>
             {!data.wallet.verified ? (
               <p className="mt-4 text-sm text-amber-200">
-                First link and verify a wallet in BHID Wallet Settings.
+                Your account has no verified wallet. You can still submit a
+                signature, but the sending wallet must be verified on the BHID
+                account that should receive membership.
               </p>
             ) : null}
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -256,7 +270,6 @@ export default function MembershipSettings() {
                 className="block rounded-md bg-white px-4 py-2 text-sm font-medium text-zinc-950 disabled:opacity-50"
                 disabled={
                   submitting ||
-                  !data.wallet.verified ||
                   !data.payment.configured
                 }
                 type="submit"

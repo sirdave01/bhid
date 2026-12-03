@@ -170,7 +170,7 @@ async function getTokenAccountOwner(
 export async function verifyHbtTransfer(
   config: HbtPaymentConfig,
   signature: string,
-  linkedWallet: string,
+  expectedSourceWallet: string | null,
   requestedAmount: bigint
 ) {
   if (requestedAmount <= BigInt(0)) {
@@ -349,18 +349,22 @@ export async function verifyHbtTransfer(
   }
 
   if (
-    tokenAccounts.source.owner !== linkedWallet ||
+    (expectedSourceWallet !== null &&
+      tokenAccounts.source.owner !== expectedSourceWallet) ||
     tokenAccounts.destination.owner !== config.treasury ||
     tokenAccounts.source.mint !== config.mint ||
     tokenAccounts.destination.mint !== config.mint
   ) {
     throw new InvalidPaymentError(
-      "Payment must be HBT from your verified linked wallet to the BHID treasury."
+      expectedSourceWallet === null
+        ? "Payment must be HBT to the BHID treasury."
+        : "Payment must be HBT from your verified linked wallet to the BHID treasury."
     );
   }
 
   return {
     paidAt: new Date(transaction.blockTime * 1000),
+    sourceWallet: tokenAccounts.source.owner,
     amountBaseUnits: (
       requestedAmount *
       BigInt(10) ** BigInt(tokenAccounts.source.decimals)
@@ -371,13 +375,12 @@ export async function verifyHbtTransfer(
 export function verifyHbtPayment(
   config: HbtPaymentConfig,
   signature: string,
-  linkedWallet: string,
   tier: Exclude<MembershipTier, "BASIC">
 ) {
   return verifyHbtTransfer(
     config,
     signature,
-    linkedWallet,
+    null,
     PAID_MEMBERSHIP_PRICES[tier]
   );
 }
